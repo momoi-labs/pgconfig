@@ -7,7 +7,13 @@ assert.match(version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, "Invalid release ve
 
 // Changesets owns the version in package.json. The binaries read theirs from
 // the Cargo workspace, so the workspace and its lock have to follow.
-const crates = ["pgconfig", "pgconfig-golden", "pgconfig-server", "pgconfigctl"];
+const crates = [
+  "pgconfig",
+  "pgconfig-golden",
+  "pgconfig-parameter-docs",
+  "pgconfig-server",
+  "pgconfigctl",
+];
 const manifests = [
   ["Cargo.toml", /(\[workspace\.package\]\nversion = ")([^"]+)(")/],
   ...crates.map((name) => [

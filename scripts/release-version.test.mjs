@@ -6,7 +6,13 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 
 const script = resolve("scripts/release-version.mjs");
-const crates = ["pgconfig", "pgconfig-golden", "pgconfig-server", "pgconfigctl"];
+const crates = [
+  "pgconfig",
+  "pgconfig-golden",
+  "pgconfig-parameter-docs",
+  "pgconfig-server",
+  "pgconfigctl",
+];
 function cargoFiles(cwd, version) {
   writeFileSync(
     join(cwd, "Cargo.toml"),
