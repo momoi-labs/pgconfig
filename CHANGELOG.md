@@ -1,5 +1,26 @@
 # pgconfig-api
 
+## 4.1.0
+
+### Minor Changes
+
+- c060b77: pgconfig now ships the PostgreSQL manual's entry for every parameter of every
+  supported version, from 9.1 to 18, with its type, context, unit, default,
+  limits, and accepted values.
+  
+  - MCP has two new tools: `list_postgres_parameters` finds parameters by version,
+    category, or text, and `describe_postgres_parameter` returns one parameter's
+    entry. See `docs/mcp.md`.
+  - The server answers `GET /parameters/<version>/<name>.md` with the entry as
+    Markdown.
+  - The web app shows the manual's text for each parameter of the comparison.
+
+### Patch Changes
+
+- 4579819: Update the web app to Kiso 1.16. The header grows to fit its controls, the
+  sidebar icons keep their place when the sidebar collapses, and below 1024px the
+  navigation opens from a menu button.
+
 ## 4.0.0
 
 ### Major Changes
