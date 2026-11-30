@@ -2,6 +2,7 @@
 //! the MCP endpoint, the parameter documentation, and the web app.
 
 mod cors;
+pub mod logging;
 mod mcp;
 mod parameters;
 mod v1;
@@ -10,8 +11,6 @@ mod web;
 use axum::Router;
 use axum::middleware;
 use tower_http::catch_panic::CatchPanicLayer;
-use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
-use tracing::Level;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
@@ -61,11 +60,5 @@ pub fn app_with(config: Config) -> Router {
     mcp::router(config.mcp_allowed_origins)
         .fallback_service(rest)
         .layer(CatchPanicLayer::new())
-        .layer(
-            // The span carries the method and the path. Both are logged at
-            // INFO so every request leaves one line.
-            TraceLayer::new_for_http()
-                .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
-                .on_response(DefaultOnResponse::new().level(Level::INFO)),
-        )
+        .layer(middleware::from_fn(logging::http_trace_middleware))
 }

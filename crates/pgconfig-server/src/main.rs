@@ -4,6 +4,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 
 use clap::Parser;
 use pgconfig_server::Config;
+use pgconfig_server::logging::{LogFormat, SERVICE_NAME, init_logging};
 use tokio::net::TcpListener;
 
 #[derive(Parser)]
@@ -22,21 +23,31 @@ struct Args {
         default_values_t = Config::default().mcp_allowed_origins
     )]
     mcp_allowed_origins: Vec<String>,
+
+    /// Log output format
+    #[arg(
+        long = "log-format",
+        env = "PGCONFIG_LOG_FORMAT",
+        value_enum,
+        default_value_t = LogFormat::Json
+    )]
+    log_format: LogFormat,
 }
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
     let args = Args::parse();
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info,tower_http=info".into()),
-        )
-        .init();
+    init_logging(args.log_format);
 
     let address = SocketAddr::from((Ipv4Addr::UNSPECIFIED, args.port));
     let listener = TcpListener::bind(address).await?;
-    tracing::info!(version = %pgconfig::build::pretty(), %address, "PGConfig API");
+    tracing::info!(
+        "service.name" = SERVICE_NAME,
+        version = %pgconfig::build::pretty(),
+        %address,
+        log_format = args.log_format.as_str(),
+        "pgconfig-server started"
+    );
 
     let config = Config {
         mcp_allowed_origins: args.mcp_allowed_origins,
