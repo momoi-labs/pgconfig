@@ -19,7 +19,7 @@ run: web
     cargo run -p pgconfig-server
 
 # Load a generated config in a real PostgreSQL. Needs Docker.
-check-conf version="18":
+check-conf version="19":
     cargo build -p pgconfigctl
     scripts/check-conf-loads.sh target/debug/pgconfigctl {{version}}
 

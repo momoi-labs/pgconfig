@@ -55,7 +55,7 @@ struct Tune {
     disk_type: String,
 
     /// PostgreSQL Version
-    #[arg(long, default_value = "18", value_parser = v1::parse_pg_version)]
+    #[arg(long, default_value = "19", value_parser = v1::parse_pg_version)]
     version: f32,
 
     /// Total logical CPU cores (includes hyperthreading) [default: this machine's]
