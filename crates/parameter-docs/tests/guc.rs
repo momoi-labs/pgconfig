@@ -22,6 +22,7 @@ fn read_with(tables: &str, options: &[&str], headers: &[&str]) -> BTreeMap<Strin
     let tables = format!("{GROUPS}\n{tables}");
     settings(&Sources {
         tables: &tables,
+        parameters: None,
         header: "",
         options,
         headers,
@@ -136,6 +137,7 @@ fn a_macro_nothing_defines_stops_the_extraction() {
 
     let error = settings(&Sources {
         tables: &tables,
+        parameters: None,
         header: "",
         options: &[],
         headers: &[],
@@ -397,6 +399,7 @@ static struct config_int ConfigureNamesInt[] =
 
     let settings = settings(&Sources {
         tables,
+        parameters: None,
         header,
         options: &[],
         headers: &[],
@@ -462,6 +465,7 @@ fn a_condition_the_platform_table_does_not_decide_stops_the_extraction() {
 
     let error = settings(&Sources {
         tables: &tables,
+        parameters: None,
         header: "",
         options: &[],
         headers: &[],
@@ -576,6 +580,7 @@ fn settings_error(tables: &str, header: &str) -> String {
     let tables = format!("{GROUPS}\n{tables}");
     settings(&Sources {
         tables: &tables,
+        parameters: None,
         header: "",
         options: &[],
         headers: &[header],
@@ -594,4 +599,272 @@ fn a_unit_flag_the_extractor_does_not_know_stops_the_extraction() {
         error,
         "future_limit: GUC_UNIT_LIGHTYEAR is a unit the extractor does not know. Add the unit pg_settings shows for it to unit() in src/guc.rs"
     );
+}
+
+const GROUPS_19: &str = r#"
+const char *const config_group_names[] =
+{
+	[RESOURCES_IO] = gettext_noop("Resource Usage / I/O"),
+	[WAL_SETTINGS] = gettext_noop("Write-Ahead Log / Settings"),
+	[WAL_CHECKPOINTS] = gettext_noop("Write-Ahead Log / Checkpoints"),
+	[LOGGING_WHAT] = gettext_noop("Reporting and Logging / What to Log"),
+	[CLIENT_CONN_STATEMENT] = gettext_noop("Client Connection Defaults / Statement Behavior"),
+	[CONN_AUTH_SSL] = gettext_noop("Connections and Authentication / SSL"),
+	[COMPAT_OPTIONS_PREVIOUS] = gettext_noop("Version and Platform Compatibility / Previous PostgreSQL Versions"),
+	[DEVELOPER_OPTIONS] = gettext_noop("Developer Options"),
+};
+"#;
+
+#[test]
+fn guc_parameters_dat_reads_every_parameter_type_and_resolves_macros_and_options() {
+    let tables = format!(
+        r#"{GROUPS_19}
+static const struct config_enum_entry backslash_quote_options[] = {{
+	{{"safe_encoding", BACKSLASH_QUOTE_SAFE_ENCODING, false}},
+	{{"on", BACKSLASH_QUOTE_ON, false}},
+	{{"off", BACKSLASH_QUOTE_OFF, false}},
+	{{"true", BACKSLASH_QUOTE_ON, true}},
+	{{NULL, 0, false}}
+}};
+
+static const struct config_enum_entry ssl_protocol_versions_info[] = {{
+	{{"", PG_TLS_ANY, false}},
+	{{"TLSv1.2", PG_TLS1_2_VERSION, false}},
+	{{"TLSv1.3", PG_TLS1_3_VERSION, false}},
+	{{NULL, 0, false}}
+}};
+"#
+    );
+    let aio = r#"
+const struct config_enum_entry io_method_options[] = {
+	{"sync", IOMETHOD_SYNC, false},
+	{"worker", IOMETHOD_WORKER, false},
+#ifdef IOMETHOD_IO_URING_ENABLED
+	{"io_uring", IOMETHOD_IO_URING, false},
+#endif
+	{NULL, 0, false}
+};
+"#;
+    let headers = [
+        "#define MAX_IO_WORKERS 32",
+        "#define DEFAULT_IO_METHOD IOMETHOD_WORKER",
+    ];
+    let dat = r#"
+# Excerpts from PostgreSQL REL_19_0 guc_parameters.dat
+[
+{ name => 'io_max_workers', type => 'int', context => 'PGC_SIGHUP', group => 'RESOURCES_IO',
+  short_desc => 'Maximum number of I/O worker processes, for io_method=worker.',
+  variable => 'io_max_workers',
+  boot_val => '8',
+  min => '1',
+  max => 'MAX_IO_WORKERS /* see proc.h */',
+},
+
+/* see max_wal_senders */
+{ name => 'io_method', type => 'enum', context => 'PGC_POSTMASTER', group => 'RESOURCES_IO',
+  short_desc => 'Selects the method for executing asynchronous I/O.',
+  variable => 'io_method',
+  boot_val => 'DEFAULT_IO_METHOD',
+  options => 'io_method_options',
+},
+
+{ name => 'log_autoanalyze_min_duration', type => 'int', context => 'PGC_SIGHUP', group => 'LOGGING_WHAT',
+  short_desc => 'Sets the minimum execution time above which analyze actions by autovacuum will be logged.',
+  long_desc => '-1 disables logging analyze actions by autovacuum. 0 means log all analyze actions by autovacuum.',
+  flags => 'GUC_UNIT_MS',
+  variable => 'Log_autoanalyze_min_duration',
+  boot_val => '600000',
+  min => '-1',
+  max => 'INT_MAX',
+},
+
+{ name => 'fsync', type => 'bool', context => 'PGC_SIGHUP', group => 'WAL_SETTINGS',
+  short_desc => 'Forces synchronization of updates to disk.',
+  variable => 'enableFsync',
+  boot_val => 'true',
+},
+
+{ name => 'checkpoint_completion_target', type => 'real', context => 'PGC_SIGHUP', group => 'WAL_CHECKPOINTS',
+  short_desc => 'Time spent flushing dirty buffers during checkpoint, as fraction of checkpoint interval.',
+  variable => 'CheckPointCompletionTarget',
+  boot_val => '0.9',
+  min => '0.0',
+  max => '1.0',
+},
+
+{ name => 'search_path', type => 'string', context => 'PGC_USERSET', group => 'CLIENT_CONN_STATEMENT',
+  short_desc => 'Sets the schema search order for names that are not schema-qualified.',
+  flags => 'GUC_LIST_INPUT | GUC_LIST_QUOTE | GUC_EXPLAIN | GUC_REPORT',
+  variable => 'namespace_search_path',
+  boot_val => '"\"$user\", public"',
+},
+
+{ name => 'backslash_quote', type => 'enum', context => 'PGC_USERSET', group => 'COMPAT_OPTIONS_PREVIOUS',
+  short_desc => 'Sets whether "\\\\\'" is allowed in string literals.',
+  variable => 'backslash_quote',
+  boot_val => 'BACKSLASH_QUOTE_SAFE_ENCODING',
+  options => 'backslash_quote_options',
+},
+
+{ name => 'ssl_min_protocol_version', type => 'enum', context => 'PGC_SIGHUP', group => 'CONN_AUTH_SSL',
+  short_desc => 'Sets the minimum SSL/TLS protocol version to use.',
+  flags => 'GUC_SUPERUSER_ONLY',
+  variable => 'ssl_min_protocol_version',
+  boot_val => 'PG_TLS1_2_VERSION',
+  options => 'ssl_protocol_versions_info + 1', # don't allow PG_TLS_ANY
+},
+
+{ name => 'trace_locks', type => 'bool', context => 'PGC_SUSET', group => 'DEVELOPER_OPTIONS',
+  short_desc => 'Emits information about lock usage.',
+  flags => 'GUC_NOT_IN_SAMPLE',
+  variable => 'Trace_locks',
+  boot_val => 'false',
+  ifdef => 'LOCK_DEBUG',
+},
+]
+"#;
+
+    let settings = settings(&Sources {
+        tables: &tables,
+        parameters: Some(dat),
+        header: "",
+        options: &[aio],
+        headers: &headers,
+        release: "19.0",
+    })
+    .unwrap();
+
+    assert_eq!(
+        settings["io_max_workers"],
+        Setting {
+            vartype: "integer".into(),
+            category: "Resource Usage / I/O".into(),
+            short_desc: "Maximum number of I/O worker processes, for io_method=worker.".into(),
+            extra_desc: None,
+            context: "sighup".into(),
+            unit: None,
+            default: Some("8".into()),
+            min: Some("1".into()),
+            max: Some("32".into()),
+            values: vec![],
+        }
+    );
+    assert_eq!(
+        settings["io_method"],
+        Setting {
+            vartype: "enum".into(),
+            category: "Resource Usage / I/O".into(),
+            short_desc: "Selects the method for executing asynchronous I/O.".into(),
+            extra_desc: None,
+            context: "postmaster".into(),
+            unit: None,
+            default: Some("worker".into()),
+            min: None,
+            max: None,
+            values: vec!["sync".into(), "worker".into(), "io_uring".into()],
+        }
+    );
+    assert_eq!(
+        settings["log_autoanalyze_min_duration"],
+        Setting {
+            vartype: "integer".into(),
+            category: "Reporting and Logging / What to Log".into(),
+            short_desc:
+                "Sets the minimum execution time above which analyze actions by autovacuum will be logged."
+                    .into(),
+            extra_desc: Some(
+                "-1 disables logging analyze actions by autovacuum. 0 means log all analyze actions by autovacuum."
+                    .into()
+            ),
+            context: "sighup".into(),
+            unit: Some("ms".into()),
+            default: Some("600000".into()),
+            min: Some("-1".into()),
+            max: Some("2147483647".into()),
+            values: vec![],
+        }
+    );
+    assert_eq!(settings["fsync"].default.as_deref(), Some("on"));
+    assert_eq!(
+        (
+            settings["checkpoint_completion_target"].default.as_deref(),
+            settings["checkpoint_completion_target"].min.as_deref(),
+            settings["checkpoint_completion_target"].max.as_deref(),
+        ),
+        (Some("0.9"), Some("0"), Some("1"))
+    );
+    assert_eq!(
+        settings["search_path"].default.as_deref(),
+        Some("\"$user\", public")
+    );
+    assert_eq!(
+        settings["backslash_quote"].short_desc,
+        "Sets whether \"\\'\" is allowed in string literals."
+    );
+    assert_eq!(
+        settings["ssl_min_protocol_version"].values,
+        ["TLSv1.2", "TLSv1.3"]
+    );
+    assert!(!settings.contains_key("trace_locks"));
+}
+
+#[test]
+fn an_unknown_ifdef_in_guc_parameters_dat_stops_the_extraction() {
+    let dat = r#"[
+{ name => 'future_flag', type => 'bool', context => 'PGC_SUSET', group => 'DEVELOPER_OPTIONS',
+  short_desc => 'A flag behind an unknown guard.',
+  variable => 'future_flag',
+  boot_val => 'false',
+  ifdef => 'SOMETHING_NEW',
+},
+]"#;
+
+    let error = settings(&Sources {
+        tables: GROUPS_19,
+        parameters: Some(dat),
+        header: "",
+        options: &[],
+        headers: &[],
+        release: "19.0",
+    })
+    .unwrap_err();
+
+    assert_eq!(
+        error,
+        "future_flag: the preprocessor condition SOMETHING_NEW is not in the platform table. Add whether a standard 64-bit Linux build defines it"
+    );
+}
+
+#[test]
+fn guc_parameters_dat_splices_backslash_newline_continuations() {
+    let dat = concat!(
+        "[\n",
+        "{ name => 'multiline_setting', type => 'string', context => 'PGC_SIGHUP', group => 'LOGGING_WHAT',\n",
+        "  short_desc => 'First line \\\ncontinued without a break.',\n",
+        "  long_desc => 'Part one \\\r\npart two\\nsecond paragraph.',\n",
+        "  flags => 'GUC_UNIT_MS | \\\nGUC_REPORT',\n",
+        "  variable => 'multiline_setting',\n",
+        "  boot_val => '\"alpha\\\nbeta\"',\n",
+        "},\n",
+        "]\n",
+    );
+
+    let settings = settings(&Sources {
+        tables: GROUPS_19,
+        parameters: Some(dat),
+        header: "",
+        options: &[],
+        headers: &[],
+        release: "19.0",
+    })
+    .unwrap();
+
+    let setting = &settings["multiline_setting"];
+    assert_eq!(setting.short_desc, "First line continued without a break.");
+    assert_eq!(
+        setting.extra_desc.as_deref(),
+        Some("Part one part two\nsecond paragraph.")
+    );
+    assert_eq!(setting.unit.as_deref(), Some("ms"));
+    assert_eq!(setting.default.as_deref(), Some("alphabeta"));
 }
