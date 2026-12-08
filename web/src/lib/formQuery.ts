@@ -12,7 +12,7 @@ export type ConfigForm = {
 
 export const DEFAULT_FORM: ConfigForm = {
   max_connections: 100,
-  pg_version: 18,
+  pg_version: 19,
   environment_name: "WEB",
   total_ram: 4,
   cpus: 2,
