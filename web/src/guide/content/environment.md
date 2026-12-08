@@ -21,8 +21,8 @@ Pass it as `environment_name`.
 | `min_wal_size` and `max_wal_size` | 1GB, 4GB | 2GB, 8GB | 4GB, 16GB | 2GB, 6GB | 512MB, 2GB |
 | `wal_buffers` | Automatic | 32MB above 32GB of RAM, automatic below | 64MB | Automatic | Automatic |
 | `max_parallel_workers_per_gather` | 2 | 2 | Half the CPUs, at least 2 | 2 | 2 |
-| `io_max_combine_limit` (PostgreSQL 18) | 16 | 16 | 128 | 16 | 16 |
-| `io_max_concurrency` (PostgreSQL 18) | 64 | 128 | 256 | 64 | 64 |
+| `io_max_combine_limit` (PostgreSQL 18+) | 16 | 16 | 128 | 16 | 16 |
+| `io_max_concurrency` (PostgreSQL 18+) | 64 | 128 | 256 | 64 | 64 |
 
 `shared_buffers` is a quarter of the profile's memory. `DESKTOP` is the
 exception: it uses one sixteenth of the total RAM. Automatic means

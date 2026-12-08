@@ -52,11 +52,17 @@ rounded up: 10% for `DESKTOP`, 20% for `WEB`, 25% for `MIXED`, 30% for `OLTP`,
 and 40% for `DW`, plus 10% on HDD. The result is at least 2, and at most the
 number of CPUs or 32, whichever is lower.
 
+PostgreSQL 19 replaces `io_workers` with `io_max_workers`, because I/O workers
+now start on demand between `io_min_workers` and `io_max_workers`. pgconfig uses
+the same formula, floored at 8 (PostgreSQL's default ceiling) and capped at 32.
+
 Last, the settings the PostgreSQL version does not have are left out:
 
 | PostgreSQL version | Left out |
 | --- | --- |
-| Older than 18 | `io_method`, `io_workers`, `io_max_combine_limit`, `io_max_concurrency`, `file_copy_method` |
+| 19 or newer | `io_workers`. `io_max_workers` appears instead |
+| 18 | `io_max_workers`. `io_workers` appears instead |
+| Older than 18 | `io_method`, `io_workers`, `io_max_workers`, `io_max_combine_limit`, `io_max_concurrency`, `file_copy_method` |
 | Older than 13 | `maintenance_io_concurrency` |
 | Older than 10 | `max_parallel_workers` |
 | Older than 9.6 | `max_parallel_workers_per_gather` |

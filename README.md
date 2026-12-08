@@ -77,7 +77,7 @@ includes hyperthreading. This is the standard output from:
 
 **Example**: A system with 8 physical cores and hyperthreading enabled has 16 logical cores. Use `cpus=16`.
 
-**Why logical cores?** Modern PostgreSQL (2017-2025) benefits from hyperthreading with [up to 15% performance improvement](https://www.cybertec-postgresql.com/en/experimenting-scaling-full-parallelism-postgresql/). The tuning formulas for `max_worker_processes`, `max_parallel_workers`, and `io_workers` are designed to work with logical core counts.
+**Why logical cores?** Modern PostgreSQL (2017-2025) benefits from hyperthreading with [up to 15% performance improvement](https://www.cybertec-postgresql.com/en/experimenting-scaling-full-parallelism-postgresql/). The tuning formulas for `max_worker_processes`, `max_parallel_workers`, `io_workers`, and `io_max_workers` are designed to work with logical core counts.
 
 ## Rules Engine
 
@@ -100,7 +100,8 @@ adjusted by the environment.
 |                | < 9.4                                       | Remove the worker settings.                                                                                   |
 |                | < 10                                        | Remove `max_parallel_workers`.                                                                                |
 |                | < 13                                        | Remove `maintenance_io_concurrency`.                                                                          |
-|                | < 18                                        | Remove the asynchronous I/O settings (`io_method`, `io_workers`, and the others).                             |
+|                | < 18                                        | Remove the asynchronous I/O settings (`io_method`, `io_workers`/`io_max_workers`, and the others).            |
+|                | >= 19                                       | Replace `io_workers` with `io_max_workers` (floored at 8, capped at 32) and log autoanalyze for pgBadger.     |
 
 ## Development
 
