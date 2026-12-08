@@ -7,6 +7,7 @@
 
 mod c;
 pub mod corpus;
+mod dat;
 pub mod git;
 pub mod guc;
 pub mod manual;
@@ -70,6 +71,14 @@ pub fn extract(checkout: &git::Checkout, major: &str) -> Result<Release, String>
         "src/backend/utils/misc/guc_tables.c"
     };
     let tables = read(tables_path)?;
+    let parameters = if checkout
+        .files(&tag, "src/backend/utils/misc/guc_parameters.dat")?
+        .is_empty()
+    {
+        None
+    } else {
+        Some(read("src/backend/utils/misc/guc_parameters.dat")?)
+    };
     let header = read("src/include/utils/guc_tables.h")?;
     let mut headers = Vec::new();
     for path in checkout.files(&tag, "src/include")? {
@@ -96,6 +105,7 @@ pub fn extract(checkout: &git::Checkout, major: &str) -> Result<Release, String>
     let headers: Vec<&str> = headers.iter().map(String::as_str).collect();
     let settings = guc::settings(&guc::Sources {
         tables: &tables,
+        parameters: parameters.as_deref(),
         header: &header,
         options: &options,
         headers: &headers,

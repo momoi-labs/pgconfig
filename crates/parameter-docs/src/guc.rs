@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::c::{self, Init, Macros, Num, Token};
+use crate::dat;
 
 /// One parameter as the GUC tables define it, in the words `pg_settings`
 /// uses.
@@ -24,10 +25,12 @@ pub struct Setting {
     pub values: Vec<String>,
 }
 
-/// The C sources the settings come from, read at one release tag.
+/// The sources the settings come from, read at one release tag.
 pub struct Sources<'a> {
     /// `guc_tables.c`, or `guc.c` before PostgreSQL 16.
     pub tables: &'a str,
+    /// `guc_parameters.dat`, from PostgreSQL 19 on.
+    pub parameters: Option<&'a str>,
     /// `src/include/utils/guc_tables.h`, which orders `config_group` for
     /// the releases that list the group names by position.
     pub header: &'a str,
@@ -58,6 +61,24 @@ pub fn settings(sources: &Sources) -> Result<BTreeMap<String, Setting>, String> 
     let groups = groups(sources, &macros)?;
 
     let mut settings = BTreeMap::new();
+    let reader = Reader {
+        sources,
+        macros: &macros,
+        groups: &groups,
+    };
+    if let Some(parameters) = sources.parameters {
+        let entries = dat::parse(parameters)?;
+        if entries.is_empty() {
+            return Err("guc_parameters.dat defines no parameters".into());
+        }
+        for entry in &entries {
+            if let Some((name, setting)) = reader.dat_setting(entry)? {
+                settings.insert(name, setting);
+            }
+        }
+        return Ok(settings);
+    }
+
     let mut arrays = 0;
     for (array, vartype) in ARRAYS {
         let Some(text) = c::initializer(sources.tables, array, &macros)? else {
@@ -65,11 +86,6 @@ pub fn settings(sources: &Sources) -> Result<BTreeMap<String, Setting>, String> 
         };
         arrays += 1;
         for item in c::parse_initializer(&c::tokenize(&text)?)? {
-            let reader = Reader {
-                sources,
-                macros: &macros,
-                groups: &groups,
-            };
             if let Some((name, setting)) = reader.setting(&item, vartype)? {
                 settings.insert(name, setting);
             }
@@ -155,6 +171,79 @@ impl Reader<'_> {
             .map_err(context)
     }
 
+    /// One parameter of `guc_parameters.dat`, or `None` when its `ifdef` is
+    /// not active on Linux.
+    fn dat_setting(
+        &self,
+        entry: &HashMap<String, String>,
+    ) -> Result<Option<(String, Setting)>, String> {
+        let name = entry
+            .get("name")
+            .ok_or("a parameter in guc_parameters.dat has no name")?;
+        let context = |err: String| format!("{name}: {err}");
+        if let Some(condition) = entry.get("ifdef")
+            && !self.macros.defined(condition).map_err(context)?
+        {
+            return Ok(None);
+        }
+        self.read_dat(name, entry)
+            .map(|setting| Some((name.clone(), setting)))
+            .map_err(context)
+    }
+
+    fn read_dat(&self, name: &str, entry: &HashMap<String, String>) -> Result<Setting, String> {
+        let required = |key: &str| {
+            entry
+                .get(key)
+                .map(String::as_str)
+                .ok_or_else(|| format!("missing field {key}"))
+        };
+        let vartype = match required("type")? {
+            "bool" => "boolean",
+            "int" => "integer",
+            "real" => "floating point",
+            "string" => "string",
+            "enum" => "enum",
+            other => return Err(format!("{name} has the unknown type {other}")),
+        };
+        let context = required("context")?;
+        let group = required("group")?;
+        let short_desc = dat_c_string(required("short_desc")?)?;
+        let extra_desc = match entry.get("long_desc").map(String::as_str) {
+            Some(text) if !text.is_empty() => Some(dat_c_string(text)?),
+            _ => None,
+        };
+        let unit = match entry.get("flags") {
+            Some(flags) => unit(&dat_tokenize(flags)?)?,
+            None => None,
+        };
+        let boot_val = dat_tokenize(required("boot_val")?)?;
+        let (min, max) = match vartype {
+            "integer" | "floating point" => (
+                Some(dat_tokenize(required("min")?)?),
+                Some(dat_tokenize(required("max")?)?),
+            ),
+            _ => (None, None),
+        };
+        let options = match vartype {
+            "enum" => Some(dat_tokenize(required("options")?)?),
+            _ => None,
+        };
+        self.build(RawSetting {
+            name,
+            vartype,
+            context,
+            group,
+            short_desc,
+            extra_desc,
+            unit,
+            boot_val: &boot_val,
+            min: min.as_deref(),
+            max: max.as_deref(),
+            options: options.as_deref(),
+        })
+    }
+
     fn read(
         &self,
         name: &str,
@@ -165,17 +254,11 @@ impl Reader<'_> {
         let context = expression(generic.get(1))?
             .first()
             .and_then(Token::ident)
-            .and_then(context_name)
             .ok_or("its context is not a PGC_ value")?;
         let group = expression(generic.get(2))?
             .first()
             .and_then(Token::ident)
             .ok_or("its group is not a name")?;
-        let category = self
-            .groups
-            .get(group)
-            .ok_or_else(|| format!("the group {group} has no name"))?
-            .clone();
         let short_desc = string(expression(generic.get(3))?, self.macros)?.unwrap_or_default();
         let extra_desc = match generic.get(4) {
             Some(init) => string(expression(Some(init))?, self.macros)?,
@@ -188,37 +271,69 @@ impl Reader<'_> {
 
         // After the variable come the default, then the limits or options.
         let value = |index: usize| expression(values.get(index + 1));
-        let mut setting = Setting {
-            vartype: vartype.to_string(),
-            category,
+        let boot_val = value(0)?;
+        let (min, max) = match vartype {
+            "integer" | "floating point" => (Some(value(1)?), Some(value(2)?)),
+            _ => (None, None),
+        };
+        let options = match vartype {
+            "enum" => Some(value(1)?),
+            _ => None,
+        };
+        self.build(RawSetting {
+            name,
+            vartype,
+            context,
+            group,
             short_desc,
             extra_desc,
-            context: context.to_string(),
             unit,
+            boot_val,
+            min,
+            max,
+            options,
+        })
+    }
+
+    fn build(&self, raw: RawSetting<'_>) -> Result<Setting, String> {
+        let context = context_name(raw.context).ok_or("its context is not a PGC_ value")?;
+        let category = self
+            .groups
+            .get(raw.group)
+            .ok_or_else(|| format!("the group {} has no name", raw.group))?
+            .clone();
+
+        let mut setting = Setting {
+            vartype: raw.vartype.to_string(),
+            category,
+            short_desc: raw.short_desc,
+            extra_desc: raw.extra_desc,
+            context: context.to_string(),
+            unit: raw.unit,
             default: None,
             min: None,
             max: None,
             values: Vec::new(),
         };
-        match vartype {
+        match raw.vartype {
             "boolean" => {
-                let on = c::evaluate(value(0)?, self.macros)? != Num::Int(0);
+                let on = c::evaluate(raw.boot_val, self.macros)? != Num::Int(0);
                 setting.default = Some(if on { "on" } else { "off" }.to_string());
             }
             "integer" => {
-                setting.default = Some(self.integer(value(0)?)?);
-                setting.min = Some(self.integer(value(1)?)?);
-                setting.max = Some(self.integer(value(2)?)?);
+                setting.default = Some(self.integer(raw.boot_val)?);
+                setting.min = Some(self.integer(raw.min.ok_or("a value is missing")?)?);
+                setting.max = Some(self.integer(raw.max.ok_or("a value is missing")?)?);
             }
             "floating point" => {
-                setting.default = Some(self.real(value(0)?)?);
-                setting.min = Some(self.real(value(1)?)?);
-                setting.max = Some(self.real(value(2)?)?);
+                setting.default = Some(self.real(raw.boot_val)?);
+                setting.min = Some(self.real(raw.min.ok_or("a value is missing")?)?);
+                setting.max = Some(self.real(raw.max.ok_or("a value is missing")?)?);
             }
-            "string" => setting.default = string(value(0)?, self.macros)?,
+            "string" => setting.default = string(raw.boot_val, self.macros)?,
             "enum" => {
                 // `options + 1` leaves out the first option.
-                let (array, skip) = match value(1)? {
+                let (array, skip) = match raw.options.ok_or("a value is missing")? {
                     [Token::Ident(array)] => (array, 0),
                     [Token::Ident(array), plus, Token::Number(skip)] if plus.is("+") => {
                         (array, skip.parse().map_err(|_| "a bad options offset")?)
@@ -232,9 +347,9 @@ impl Reader<'_> {
                     .filter(|option| !option.hidden)
                     .map(|option| option.name.clone())
                     .collect();
-                setting.default = Some(self.enum_default(value(0)?, &options)?);
+                setting.default = Some(self.enum_default(raw.boot_val, &options)?);
             }
-            _ => return Err(format!("{name} has the unknown type {vartype}")),
+            _ => return Err(format!("{} has the unknown type {}", raw.name, raw.vartype)),
         }
         Ok(setting)
     }
@@ -315,10 +430,48 @@ impl Reader<'_> {
     }
 }
 
+struct RawSetting<'a> {
+    name: &'a str,
+    vartype: &'a str,
+    context: &'a str,
+    group: &'a str,
+    short_desc: String,
+    extra_desc: Option<String>,
+    unit: Option<String>,
+    boot_val: &'a [Token],
+    min: Option<&'a [Token]>,
+    max: Option<&'a [Token]>,
+    options: Option<&'a [Token]>,
+}
+
 struct EnumOption {
     name: String,
     value: Vec<Token>,
     hidden: bool,
+}
+
+/// Removes C line continuations (a backslash followed by a physical line break)
+/// before tokenizing a `.dat` value.
+fn splice_lines(raw: &str) -> String {
+    raw.replace("\\\r\n", "").replace("\\\n", "")
+}
+
+/// Tokenizes a C expression from `guc_parameters.dat` after C line splicing.
+fn dat_tokenize(raw: &str) -> Result<Vec<Token>, String> {
+    c::tokenize(&splice_lines(raw))
+}
+
+/// Decodes a `short_desc` or `long_desc` from `guc_parameters.dat` the way
+/// `gen_guc_tables.pl` and the C compiler do: escaping double quotes into a C
+/// string literal, splicing physical line continuations, and unescaping C
+/// sequences.
+fn dat_c_string(raw: &str) -> Result<String, String> {
+    let spliced = splice_lines(raw);
+    let quoted = format!("\"{}\"", spliced.replace('"', "\\\""));
+    match c::tokenize(&quoted)?.as_slice() {
+        [Token::Str(text)] => Ok(text.clone()),
+        other => Err(format!("cannot read the string {}", c::show(other))),
+    }
 }
 
 fn expression(init: Option<&Init>) -> Result<&[Token], String> {
