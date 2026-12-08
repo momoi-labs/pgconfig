@@ -146,7 +146,7 @@ async fn method_not_allowed(caller: Caller) -> Response {
 #[allow(dead_code)]
 struct ConfigParams {
     /// PostgreSQL version, from 9.1 to 19.
-    #[param(default = "18")]
+    #[param(default = "19")]
     pg_version: Option<String>,
     /// Total memory dedicated to PostgreSQL, such as 8GB.
     #[param(default = "2GB")]
@@ -197,7 +197,7 @@ struct Call {
 impl Call {
     fn parse(query: Query<'_>) -> Result<Self, String> {
         let get = |key: &str, default: &str| query.get(key).unwrap_or_else(|| default.to_string());
-        let pg_version = v1::parse_pg_version(&get("pg_version", "18"))
+        let pg_version = v1::parse_pg_version(&get("pg_version", "19"))
             .map_err(|error| format!("could not parse pg version: {error}"))?;
         let max_connections = v1::parse_int(&get("max_connections", "100"))
             .map_err(|error| format!("could not parse max connections: {error}"))?;

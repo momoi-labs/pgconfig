@@ -136,7 +136,7 @@ Rules:
    input are pinned by the goldens. Fix v1 behavior in a new API version.
 3. **Byte parsing**: v1 is permissive (`2GB`, `2gb`, a bare number means
    bytes). `tune` is strict and requires a unit.
-4. **PostgreSQL version defaults**: default is 18, supported 9.1–19.
+4. **PostgreSQL version defaults**: default is 19, supported 9.1–19.
 5. **AIO parameters (PostgreSQL 18+)**: `io_method` and `io_workers` (18) or
    `io_max_workers` (19+) only available in ≥18. Scaled by profile: Desktop
    10%, WEB 20%, Mixed 25%, OLTP 30%, DW 40%, +10% for HDD, capped at 32. On

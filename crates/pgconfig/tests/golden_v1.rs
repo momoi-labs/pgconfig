@@ -123,7 +123,7 @@ struct Call {
 /// order of parsing.
 fn rest_call(values: &BTreeMap<String, String>) -> Result<Call, String> {
     let get = |key: &str, default: &str| values.get(key).cloned().unwrap_or(default.to_string());
-    let pg_version = v1::parse_pg_version(&get("pg_version", "18")).map_err(|e| e.to_string())?;
+    let pg_version = v1::parse_pg_version(&get("pg_version", "19")).map_err(|e| e.to_string())?;
     let max_connections =
         v1::parse_int(&get("max_connections", "100")).map_err(|e| e.to_string())?;
     let total_cpu = v1::parse_int(&get("cpus", "2")).map_err(|e| e.to_string())?;
@@ -268,7 +268,7 @@ fn check_cli(record: &CliRecord, flags: &BTreeMap<String, String>) -> Result<(),
     let get = |key: &str, default: &str| flags.get(key).cloned().unwrap_or(default.to_string());
     let parsed = (|| -> Result<(v1::Input, String), String> {
         let input = v1::Input {
-            pg_version: v1::parse_pg_version(&get("version", "18")).map_err(|e| e.to_string())?,
+            pg_version: v1::parse_pg_version(&get("version", "19")).map_err(|e| e.to_string())?,
             total_ram: v1::parse_bytes(&get("ram", "")),
             total_cpu: v1::parse_int(&get("cpus", "")).map_err(|e| e.to_string())?,
             max_connections: v1::parse_int(&get("max-connections", "100"))

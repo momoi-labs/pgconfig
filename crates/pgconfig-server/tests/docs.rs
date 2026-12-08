@@ -48,7 +48,7 @@ async fn the_openapi_document_states_the_real_defaults() {
             .map(|parameter| parameter["schema"]["default"].clone())
             .unwrap()
     };
-    assert_eq!(default("pg_version"), "18");
+    assert_eq!(default("pg_version"), "19");
     assert_eq!(default("drive_type"), "HDD");
     assert_eq!(default("max_connections"), 100);
 }

@@ -6,7 +6,7 @@ HTTP.
 
 ## A first call
 
-Without parameters, the route answers for its defaults: PostgreSQL 18, 2GB of
+Without parameters, the route answers for its defaults: PostgreSQL 19, 2GB of
 RAM, 2 CPUs, the `WEB` profile, and HDD storage.
 
 ```bash
@@ -54,7 +54,7 @@ curl 'https://api.pgconfig.org/v1/tuning/get-config?total_ram=16GB&cpus=8&pg_ver
 
 | Parameter | Accepted values | Default | Meaning |
 | --- | --- | --- | --- |
-| `pg_version` | `9.1` to `9.6`, `10` to `19` | `18` | PostgreSQL version |
+| `pg_version` | `9.1` to `9.6`, `10` to `19` | `19` | PostgreSQL version |
 | `total_ram` | A number followed by `KB`, `MB`, `GB`, or `TB` | `2GB` | Memory dedicated to PostgreSQL |
 | `cpus` | A positive integer | `2` | Logical CPUs, hyperthreads included |
 | `max_connections` | A positive integer | `100` | Expected number of connections |
