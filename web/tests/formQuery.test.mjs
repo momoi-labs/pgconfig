@@ -11,7 +11,7 @@ import {
 test("an empty query string is the default form", () => {
   assert.deepStrictEqual(parseFormQuery(new URLSearchParams("")), {
     max_connections: 100,
-    pg_version: 18,
+    pg_version: 19,
     environment_name: "WEB",
     total_ram: 4,
     cpus: 2,
@@ -54,7 +54,7 @@ test("parameters the form does not know are left out", () => {
 test("the API arguments carry every field, with memory in gigabytes", () => {
   assert.strictEqual(
     buildUrlArgs(DEFAULT_FORM),
-    "max_connections=100&pg_version=18&environment_name=WEB&total_ram=4GB&cpus=2&drive_type=SSD&arch=x86-64&os_type=linux",
+    "max_connections=100&pg_version=19&environment_name=WEB&total_ram=4GB&cpus=2&drive_type=SSD&arch=x86-64&os_type=linux",
   );
 });
 

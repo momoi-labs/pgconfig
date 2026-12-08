@@ -44,11 +44,12 @@ export const DRIVE_TYPE_OPTIONS: Option[] = [
 ];
 
 export const PG_VERSION_OPTIONS: Option[] = [
-  { value: "18", label: "18 (Latest)" },
+  { value: "19", label: "19 (Latest)" },
+  { value: "18", label: "18" },
   { value: "17", label: "17" },
   { value: "16", label: "16" },
   { value: "15", label: "15" },
-  { value: "14", label: "14" },
+  { value: "14", label: "14 (EOL)" },
   { value: "13", label: "13 (EOL)" },
   { value: "12", label: "12 (EOL)" },
   { value: "11", label: "11 (EOL)" },
