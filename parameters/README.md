@@ -21,9 +21,9 @@ reads `on` and `010` as the text they are:
 
 The manual's text follows, in Markdown. Notes and warnings are GitHub alerts.
 
-The settings are those of a standard 64-bit Linux build. A parameter that such
-a build leaves out, such as `trace_locks`, has only `name`, `version`, `type`,
-and `url`.
+The settings are those of a standard x86-64 Linux build; arm64 builds lack the
+`tsc` value of `timing_clock_source`. A parameter that such a build leaves out,
+such as `trace_locks`, has only `name`, `version`, `type`, and `url`.
 
 ## Where it comes from
 

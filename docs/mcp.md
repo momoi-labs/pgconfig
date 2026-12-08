@@ -63,7 +63,7 @@ server.
 | --- | --- | --- | --- |
 | `total_ram` | Yes | String: a positive integer followed by `B`, `KB`, `MB`, `GB`, or `TB`, in any case | Uppercase unit, largest unit that divides the amount. No default |
 | `total_cpu` | Yes | Positive integer count of logical CPUs, including hyperthreads | Integer. No default |
-| `postgres_version` | Yes | String of dotted numbers in a supported series: 9.1 to 9.6, or 10 to 18 | The supplied version is kept as it is. No default |
+| `postgres_version` | Yes | String of dotted numbers in a supported series: 9.1 to 9.6, or 10 to 19 | The supplied version is kept as it is. No default |
 | `profile` | No | `WEB`, `OLTP`, `DW`, `MIXED`, or `DESKTOP`, in any case | Uppercase. Defaults to `WEB` |
 | `disk_type` | No | `SSD`, `HDD`, or `SAN`, in any case | Uppercase. Defaults to `SSD` |
 | `os` | No | `linux`, `windows`, `unix`, or `darwin`, in any case | Lowercase. Defaults to `linux` |

@@ -14,8 +14,11 @@ use crate::request::Profile;
 /// <https://www.postgresql.org/message-id/flat/1a01f0-66ec2d80-3b-68487680@27595217>
 const WINDOWS_MAX_WORK_MEM: i64 = 2_097_151 * KB;
 
-/// PostgreSQL rejects `io_workers` above 32.
+/// PostgreSQL rejects `io_workers` and `io_max_workers` above 32.
 const MAX_IO_WORKERS: i64 = 32;
+
+/// PostgreSQL 19's default `io_max_workers` ceiling.
+const DEFAULT_IO_MAX_WORKERS: i64 = 8;
 
 /// The storage under the data directory, as the rules see it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,7 +85,7 @@ impl Memory {
     }
 }
 
-/// How `io_workers` was reached.
+/// How `io_workers` was reached on PostgreSQL 18.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct IoWorkers {
     pub value: i64,
@@ -94,11 +97,32 @@ pub(crate) struct IoWorkers {
     pub capped_at_maximum: bool,
 }
 
-/// The asynchronous I/O settings of PostgreSQL 18.
+/// How `io_max_workers` was reached from PostgreSQL 19 on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct IoMaxWorkers {
+    pub value: i64,
+    /// The value before the bounds below.
+    pub initial: i64,
+    pub hdd_adjusted: bool,
+    pub raised_to_minimum: bool,
+    pub capped_at_cpus: bool,
+    pub capped_at_maximum: bool,
+    pub raised_to_default_ceiling: bool,
+}
+
+/// Mutually exclusive AIO worker setting: `io_workers` on PostgreSQL 18, or
+/// `io_max_workers` from PostgreSQL 19 on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum AioWorkers {
+    Fixed(IoWorkers),
+    Ceiling(IoMaxWorkers),
+}
+
+/// The asynchronous I/O settings from PostgreSQL 18 on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Aio {
     pub io_method: &'static str,
-    pub io_workers: IoWorkers,
+    pub workers: AioWorkers,
     pub io_max_combine_limit: i64,
     pub io_max_concurrency: i64,
     pub file_copy_method: &'static str,
@@ -282,6 +306,31 @@ fn aio(facts: &Facts) -> Aio {
         value = MAX_IO_WORKERS;
     }
 
+    let workers = if facts.version >= 19.0 {
+        let raised_to_default_ceiling = value < DEFAULT_IO_MAX_WORKERS;
+        if raised_to_default_ceiling {
+            value = DEFAULT_IO_MAX_WORKERS;
+        }
+        AioWorkers::Ceiling(IoMaxWorkers {
+            value,
+            initial,
+            hdd_adjusted,
+            raised_to_minimum,
+            capped_at_cpus,
+            capped_at_maximum,
+            raised_to_default_ceiling,
+        })
+    } else {
+        AioWorkers::Fixed(IoWorkers {
+            value,
+            initial,
+            hdd_adjusted,
+            raised_to_minimum,
+            capped_at_cpus,
+            capped_at_maximum,
+        })
+    };
+
     // The limits count 8kB pages: 16 is 128kB and 128 is 1MB.
     let (io_max_combine_limit, io_max_concurrency) = match facts.profile {
         Profile::Dw => (128, 256),
@@ -291,14 +340,7 @@ fn aio(facts: &Facts) -> Aio {
 
     Aio {
         io_method: "worker",
-        io_workers: IoWorkers {
-            value,
-            initial,
-            hdd_adjusted,
-            raised_to_minimum,
-            capped_at_cpus,
-            capped_at_maximum,
-        },
+        workers,
         io_max_combine_limit,
         io_max_concurrency,
         file_copy_method: "copy",
@@ -407,7 +449,17 @@ impl Computed {
                     ("io_method", aio.map(|aio| Value::Text(aio.io_method))),
                     (
                         "io_workers",
-                        aio.map(|aio| Value::Int(aio.io_workers.value)),
+                        aio.and_then(|aio| match aio.workers {
+                            AioWorkers::Fixed(workers) => Some(Value::Int(workers.value)),
+                            AioWorkers::Ceiling(_) => None,
+                        }),
+                    ),
+                    (
+                        "io_max_workers",
+                        aio.and_then(|aio| match aio.workers {
+                            AioWorkers::Ceiling(workers) => Some(Value::Int(workers.value)),
+                            AioWorkers::Fixed(_) => None,
+                        }),
                     ),
                     (
                         "io_max_combine_limit",

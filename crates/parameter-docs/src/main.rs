@@ -12,9 +12,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use pgconfig_parameter_docs::git::Checkout;
-use pgconfig_parameter_docs::{SUPPORTED, corpus};
+use pgconfig_parameter_docs::{SUPPORTED, corpus, pg_docs};
 
-const USAGE: &str = "Usage: parameter-docs [--postgres <checkout>] [<major>...]";
+const USAGE: &str =
+    "Usage: parameter-docs [--postgres <checkout>] [<major>...]\n       parameter-docs pg-docs 19";
 
 fn main() -> ExitCode {
     match run() {
@@ -27,9 +28,27 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), String> {
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).peekable();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let dir = root.join("parameters");
+    if args.peek().map(String::as_str) == Some("pg-docs") {
+        args.next();
+        let major = args.next().ok_or(USAGE)?;
+        if args.next().is_some() || major != "19" {
+            return Err(USAGE.to_string());
+        }
+        let pg_docs_path = root.join("pg-docs.yml");
+        pg_docs::write_version(
+            &dir,
+            &pg_docs_path,
+            "19",
+            "18",
+            pg_docs::TUNED_PARAMETERS_19,
+        )?;
+        println!("updated pg-docs.yml key {major:?}");
+        return Ok(());
+    }
     let mut postgres = std::env::var_os("PG_CHECKOUT_DIR").map(PathBuf::from);
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../parameters");
     let mut majors = Vec::new();
     while let Some(arg) = args.next() {
         match arg.as_str() {

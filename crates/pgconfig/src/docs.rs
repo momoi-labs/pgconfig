@@ -72,7 +72,7 @@ mod tests {
 
     #[test]
     fn an_unknown_key_has_no_documentation() {
-        assert!(param("19", "shared_buffers").is_none());
+        assert!(param("20", "shared_buffers").is_none());
         assert!(rule("log_config", "logging_collector").is_none());
     }
 }

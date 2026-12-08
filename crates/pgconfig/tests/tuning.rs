@@ -246,6 +246,74 @@ fn io_workers_explains_each_bound_it_hit() {
 }
 
 #[test]
+fn io_max_workers_replaces_io_workers_on_postgresql_19_and_explains_each_bound() {
+    let workers = |total_cpu, disk_type: &str, profile: &str| {
+        let result = tuned(RawTuningRequest {
+            postgres_version: Some("19.0".into()),
+            total_cpu: Some(total_cpu),
+            disk_type: Some(disk_type.into()),
+            profile: Some(profile.into()),
+            ..complete()
+        });
+        assert!(!result.recommendations.contains_key("io_workers"));
+        assert!(!result.recommendations.contains_key("io_min_workers"));
+        (
+            value(&result, "io_max_workers"),
+            reason(&result, "io_max_workers"),
+        )
+    };
+
+    assert_eq!(
+        workers(1, "SSD", "WEB"),
+        (
+            "8".into(),
+            "Set to 8 from 1 logical CPU and the WEB profile; PostgreSQL 19 starts I/O workers on demand up to this ceiling. The initial 1-worker calculation was raised to the minimum of 2. It was then capped at 1 to avoid exceeding the logical CPU count. It was then raised to 8, the PostgreSQL default ceiling."
+                .into()
+        )
+    );
+    assert_eq!(
+        workers(2, "SSD", "WEB"),
+        (
+            "8".into(),
+            "Set to 8 from 2 logical CPUs and the WEB profile; PostgreSQL 19 starts I/O workers on demand up to this ceiling. The initial 1-worker calculation was raised to the minimum of 2. It was then raised to 8, the PostgreSQL default ceiling."
+                .into()
+        )
+    );
+    assert_eq!(
+        workers(8, "SSD", "WEB"),
+        (
+            "8".into(),
+            "Set to 8 from 8 logical CPUs and the WEB profile; PostgreSQL 19 starts I/O workers on demand up to this ceiling. The initial 2-worker calculation was raised to 8, the PostgreSQL default ceiling."
+                .into()
+        )
+    );
+    assert_eq!(
+        workers(32, "SSD", "OLTP"),
+        (
+            "10".into(),
+            "Set to 10 from 32 logical CPUs and the OLTP profile; PostgreSQL 19 starts I/O workers on demand up to this ceiling."
+                .into()
+        )
+    );
+    assert_eq!(
+        workers(64, "HDD", "DW"),
+        (
+            "32".into(),
+            "Set to 32 from 64 logical CPUs and the DW profile with the HDD storage adjustment; PostgreSQL 19 starts I/O workers on demand up to this ceiling."
+                .into()
+        )
+    );
+    assert_eq!(
+        workers(128, "HDD", "DW"),
+        (
+            "32".into(),
+            "Set to 32 from 128 logical CPUs and the DW profile with the HDD storage adjustment; PostgreSQL 19 starts I/O workers on demand up to this ceiling. The initial 64-worker calculation was capped at 32, the PostgreSQL maximum."
+                .into()
+        )
+    );
+}
+
+#[test]
 fn worker_settings_explain_their_floors() {
     let result = tuned(RawTuningRequest {
         profile: Some("DW".into()),
@@ -539,7 +607,7 @@ fn invalid_optional_facts_are_errors_not_defaults() {
         ),
         (
             RawTuningRequest {
-                postgres_version: Some("19".into()),
+                postgres_version: Some("20".into()),
                 ..complete()
             },
             "postgres_version",
@@ -568,6 +636,16 @@ fn a_large_connection_count_is_accepted() {
 /// Full results, so a change to any value or reason shows up in review.
 #[test]
 fn full_results_match_their_snapshots() {
+    insta::assert_json_snapshot!(
+        "oltp_on_postgresql_19",
+        tuned(RawTuningRequest {
+            total_ram: Some("64GB".into()),
+            total_cpu: Some(32),
+            postgres_version: Some("19.0".into()),
+            profile: Some("OLTP".into()),
+            ..complete()
+        })
+    );
     insta::assert_json_snapshot!(
         "oltp_on_postgresql_18",
         tuned(RawTuningRequest {

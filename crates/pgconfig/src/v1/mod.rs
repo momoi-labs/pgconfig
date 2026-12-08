@@ -293,11 +293,12 @@ fn log_options(log_format: &str) -> Category {
 /// Attaches the documentation `show_doc=true` returns to every parameter.
 pub fn add_documentation(categories: &mut [Category], pg_version: f32) {
     let release = format_version(pg_version);
+    let lookup_release = (release != "19" || pg_version >= 19.0).then_some(release.as_str());
     for category in categories {
         let category_name = category.name;
         for parameter in category.parameters.iter_mut().flatten() {
             let mut documentation = Documentation::default();
-            if let Some(doc) = docs::param(&release, parameter.name) {
+            if let Some(doc) = lookup_release.and_then(|rel| docs::param(rel, parameter.name)) {
                 documentation = Documentation {
                     title: doc.title,
                     short_desc: doc.short_desc,

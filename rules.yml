@@ -254,6 +254,25 @@ categories:
         "Waiting for Postgres 18: Accelerating Disk Reads with Asynchronous I/O - pganalyze": https://pganalyze.com/blog/postgres-18-async-io
         "PostgreSQL 18: Better I/O performance with AIO - Cybertec": https://www.cybertec-postgresql.com/en/postgresql-18-better-i-o-performance-with-aio/
         "PostgreSQL 18 Asynchronous I/O - Neon": https://neon.com/postgresql/postgresql-18/asynchronous-io
+    io_max_workers:
+      abstract: |
+        Maximum number of background I/O worker processes when `io_method = worker` (PostgreSQL 19+).
+
+        PostgreSQL 19 replaces the fixed `io_workers` pool with dynamic scaling between `io_min_workers` (default `2`) and `io_max_workers` (default `8`, maximum `32`). Workers start on demand and can be reloaded without restarting.
+
+        > [!TIP]
+        > **Recommendation**: Keep at least the default ceiling of `8`, scaling up to 10-40% of logical CPU cores (+10% on HDD, capped at `32`) for I/O-heavy workloads.
+
+        Higher ceilings benefit workloads with:
+        - Sequential scans (DW/analytical queries)
+        - High I/O latency (HDD vs SSD)
+        - High concurrent read operations
+
+        Monitor `pg_stat_activity` for I/O wait events. If workers stay saturated at the ceiling, raise `io_max_workers` and reload.
+      recomendations:
+        "PostgreSQL 19 Release Notes": https://www.postgresql.org/docs/19/release-19.html
+        "PostgreSQL 19 Documentation: Asynchronous I/O": https://www.postgresql.org/docs/19/runtime-config-resource.html#GUC-IO-MAX-WORKERS
+        "Tuning AIO in PostgreSQL 18 - Tomas Vondra": https://vondra.me/posts/tuning-aio-in-postgresql-18/
     maintenance_io_concurrency:
       abstract: |
         Concurrent I/O operations for maintenance: **VACUUM**, **CREATE INDEX**, **ANALYZE**.

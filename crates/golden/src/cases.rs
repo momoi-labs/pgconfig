@@ -1,8 +1,9 @@
 //! The inputs the goldens cover. Recording runs every case here against the
 //! binaries. Changing this file means recording again.
 
-pub const VERSIONS: [&str; 15] = [
+pub const VERSIONS: [&str; 16] = [
     "9.1", "9.2", "9.3", "9.4", "9.5", "9.6", "10", "11", "12", "13", "14", "15", "16", "17", "18",
+    "19",
 ];
 pub const PROFILES: [&str; 5] = ["WEB", "OLTP", "DW", "MIXED", "DESKTOP"];
 const DISKS: [&str; 3] = ["HDD", "SSD", "SAN"];
@@ -252,12 +253,16 @@ fn docs() -> RestGroup {
         .map(|version| config(format!("pg_version={version}&show_doc=true")))
         .collect();
     cases.extend([
-        // The documentation lookup rounds the version: 13.5 reads "14" and
-        // 12.5 reads "12". 19 and 8.4 have no documentation at all.
+        // The documentation lookup rounds the version: 13.5 reads "14",
+        // 12.5 reads "12", and 18.5 reads "18". 18.6 and 18.7 round to "19"
+        // from below and stay empty; 20 and 8.4 have no documentation at all.
         config("pg_version=13.5&show_doc=true"),
         config("pg_version=12.5&show_doc=true"),
         config("pg_version=17.10&show_doc=true"),
-        config("pg_version=19&show_doc=true"),
+        config("pg_version=18.5&show_doc=true"),
+        config("pg_version=18.6&show_doc=true"),
+        config("pg_version=18.7&show_doc=true"),
+        config("pg_version=20&show_doc=true"),
         config("pg_version=8.4&show_doc=true"),
         config("pg_version=16&show_doc=true&format=conf"),
         config("pg_version=16&show_doc=TRUE"),
@@ -385,8 +390,8 @@ fn versions() -> RestGroup {
     // v1 parses the version as a float32 and never checks it against the
     // supported list.
     for version in [
-        "17.10", "9.60", "18.0", "13.5", "12.5", "10.5", "17.9", "19", "8.4", "9", "9.35", "9.45",
-        "9.55", "9.65", "1e1", "100", "0",
+        "17.10", "9.60", "18.0", "13.5", "12.5", "10.5", "17.9", "19", "20", "8.4", "9", "9.35",
+        "9.45", "9.55", "9.65", "1e1", "100", "0",
     ] {
         cases.push(config(format!(
             "pg_version={version}&cpus=8&drive_type=SSD"
@@ -611,7 +616,9 @@ fn cli_inputs() -> CliGroup {
     for connections in ["1", "20", "500", "10000"] {
         cases.push(tune(&["--max-connections", connections]));
     }
-    for version in ["17.10", "9.60", "18.0", "13.5", "19", "8.4", "9", "1e1"] {
+    for version in [
+        "17.10", "9.60", "18.0", "13.5", "19", "20", "8.4", "9", "1e1",
+    ] {
         cases.push(tune(&["--version", version]));
         cases.push(tune(&["--version", version, "--format", "stackgres"]));
     }

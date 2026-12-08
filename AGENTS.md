@@ -32,7 +32,7 @@ when the tools are not on the `PATH`.
 ├── skills/                  # Agent skills of this repository
 ├── parameters/              # The manual's entry for each parameter, per version
 ├── rules.yml                # Rule metadata (abstracts, recommendations)
-└── pg-docs.yml              # REST v1 `show_doc` text, frozen (ADR 0003)
+└── pg-docs.yml              # REST v1 `show_doc` text, append-only (ADR 0004)
 ```
 
 ## Code Patterns
@@ -74,9 +74,9 @@ when the tools are not on the `PATH`.
    is `None`, never zero.
 2. Add its reason in `crates/pgconfig/src/reasons.rs`.
 3. Write the test first, in `crates/pgconfig/tests/tuning.rs`.
-4. Update `rules.yml` if the rule needs metadata. `pg-docs.yml` is frozen, so
-   a parameter it lacks gets an empty `show_doc` entry in REST v1: raise that
-   with the user before adding one.
+4. Update `rules.yml` if the rule needs metadata. `pg-docs.yml` is append-only
+   (ADR 0004): existing keys stay frozen, and a new major version appends a key
+   generated from `parameters/<major>`.
 5. Record the goldens again and review the diff. A rule change alters REST v1
    output, so it needs a changeset.
 

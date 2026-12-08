@@ -404,3 +404,30 @@ async fn rest_v1_keeps_answering_any_origin() {
     assert_eq!(response.status(), 200);
     assert_eq!(response.headers()["access-control-allow-origin"], "*");
 }
+
+#[tokio::test]
+async fn postgresql_19_is_accepted_and_20_is_rejected() {
+    let client = connect(serve(Config::default()).await).await;
+
+    for version in ["19", "19.1"] {
+        let mut arguments = complete();
+        arguments["postgres_version"] = json!(version);
+        let result = call(&client, arguments).await;
+
+        assert_eq!(result.is_error, Some(false), "{version}: {result:?}");
+        let structured = result.structured_content.expect("structured content");
+        assert_eq!(structured["request"]["postgres_version"], version);
+        assert_eq!(
+            structured["recommendations"]["io_max_workers"]["value"],
+            "8"
+        );
+        assert!(structured["recommendations"].get("io_workers").is_none());
+    }
+
+    let mut arguments = complete();
+    arguments["postgres_version"] = json!("20");
+    let result = call(&client, arguments).await;
+
+    assert_eq!(result.is_error, Some(true));
+    assert!(text(&result).contains("10 to 19"), "{}", text(&result));
+}

@@ -2,7 +2,7 @@
 status: accepted
 date: 2026-10-03
 supersedes: []
-superseded_by: null
+superseded_by: 0004
 tags: [documentation, mcp, web]
 ---
 
