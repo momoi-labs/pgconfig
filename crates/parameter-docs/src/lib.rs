@@ -12,12 +12,14 @@ pub mod git;
 pub mod guc;
 pub mod manual;
 mod markup;
+pub mod pg_docs;
 mod platform;
 
 /// The PostgreSQL major versions pgconfig supports, oldest first, as
 /// `PgMajor::supported` lists them.
-pub const SUPPORTED: [&str; 15] = [
+pub const SUPPORTED: [&str; 16] = [
     "9.1", "9.2", "9.3", "9.4", "9.5", "9.6", "10", "11", "12", "13", "14", "15", "16", "17", "18",
+    "19",
 ];
 
 /// Everything one release documents about its parameters.

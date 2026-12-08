@@ -3,7 +3,7 @@
 
 use crate::bytes::rounded;
 use crate::request::{Os, Profile};
-use crate::rules::{Computed, IoWorkers, Limit, Memory};
+use crate::rules::{AioWorkers, Computed, IoMaxWorkers, IoWorkers, Limit, Memory};
 use crate::tune::NormalizedRequest;
 
 pub(crate) fn reason(
@@ -72,9 +72,13 @@ pub(crate) fn reason(
             format!("Set to {value} for the requested {disk} storage.")
         }
         "io_method" => format!("Set to {value} to use worker-based asynchronous I/O."),
-        "io_workers" => match computed.aio {
-            Some(aio) => io_workers(value, request, &aio.io_workers),
-            None => String::new(),
+        "io_workers" => match computed.aio.map(|aio| aio.workers) {
+            Some(AioWorkers::Fixed(workers)) => io_workers(value, request, &workers),
+            _ => String::new(),
+        },
+        "io_max_workers" => match computed.aio.map(|aio| aio.workers) {
+            Some(AioWorkers::Ceiling(workers)) => io_max_workers(value, request, &workers),
+            _ => String::new(),
         },
         "file_copy_method" => format!("Set to {value} as the copy method for file operations."),
         "max_worker_processes" | "max_parallel_workers" if cpus < 8 => {
@@ -181,6 +185,54 @@ fn io_workers(value: &str, request: &NormalizedRequest, workers: &IoWorkers) -> 
         (
             workers.capped_at_maximum,
             "capped at 32, the PostgreSQL maximum".to_string(),
+        ),
+    ];
+    for (index, (_, bound)) in bounds.iter().filter(|(applied, _)| *applied).enumerate() {
+        if index == 0 {
+            reason.push_str(&format!(
+                " The initial {}-worker calculation was {bound}.",
+                workers.initial
+            ));
+        } else {
+            reason.push_str(&format!(" It was then {bound}."));
+        }
+    }
+    reason
+}
+
+fn io_max_workers(value: &str, request: &NormalizedRequest, workers: &IoMaxWorkers) -> String {
+    let cpus = match request.total_cpu {
+        1 => "1 logical CPU".to_string(),
+        count => format!("{count} logical CPUs"),
+    };
+    let mut reason = format!(
+        "Set to {value} from {cpus} and the {} profile",
+        request.profile
+    );
+    if workers.hdd_adjusted {
+        reason.push_str(" with the HDD storage adjustment");
+    }
+    reason.push_str("; PostgreSQL 19 starts I/O workers on demand up to this ceiling.");
+
+    let bounds = [
+        (
+            workers.raised_to_minimum,
+            "raised to the minimum of 2".to_string(),
+        ),
+        (
+            workers.capped_at_cpus,
+            format!(
+                "capped at {} to avoid exceeding the logical CPU count",
+                request.total_cpu
+            ),
+        ),
+        (
+            workers.capped_at_maximum,
+            "capped at 32, the PostgreSQL maximum".to_string(),
+        ),
+        (
+            workers.raised_to_default_ceiling,
+            "raised to 8, the PostgreSQL default ceiling".to_string(),
         ),
     ];
     for (index, (_, bound)) in bounds.iter().filter(|(applied, _)| *applied).enumerate() {

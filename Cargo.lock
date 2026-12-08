@@ -982,6 +982,7 @@ name = "pgconfig-parameter-docs"
 version = "4.1.0"
 dependencies = [
  "serde_json",
+ "yaml-rust2",
 ]
 
 [[package]]

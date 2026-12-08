@@ -44,6 +44,8 @@ const MACROS: &[(&str, Option<&str>)] = &[
     ("O_SYNC", Some("1")),
     ("OPEN_DATASYNC_FLAG", Some("1")),
     ("OPEN_SYNC_FLAG", Some("1")),
+    // portability/instr_time.h compiles the TSC clock source on x86-64.
+    ("PG_INSTR_TSC_CLOCK", Some("1")),
     ("USE_PREFETCH", Some("1")),
     // POSIX shared memory is the default for dynamic shared memory, and
     // System V and mmap are available too.
