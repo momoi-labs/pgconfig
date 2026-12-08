@@ -255,15 +255,20 @@ fn docs() -> RestGroup {
         .map(|version| config(format!("pg_version={version}&show_doc=true")))
         .collect();
     cases.extend([
-        // The documentation lookup rounds the version: 13.5 reads "14",
-        // 12.5 reads "12", and 18.5 reads "18". 18.6 and 18.7 round to "19"
-        // from below and stay empty; 20 and 8.4 have no documentation at all.
+        // Documentation lookup follows the real major version (ADR 0005):
+        // 9.65 reads "9.6", 12.5 reads "12", 13.5 reads "13", 17.6 and 17.10
+        // read "17", 18.5..18.7 read "18", and 19.5..19.6 read "19". Floats
+        // outside supported majors (20 and 8.4) have no manual entry.
+        config("pg_version=9.65&show_doc=true"),
         config("pg_version=13.5&show_doc=true"),
         config("pg_version=12.5&show_doc=true"),
+        config("pg_version=17.6&show_doc=true"),
         config("pg_version=17.10&show_doc=true"),
         config("pg_version=18.5&show_doc=true"),
         config("pg_version=18.6&show_doc=true"),
         config("pg_version=18.7&show_doc=true"),
+        config("pg_version=19.5&show_doc=true"),
+        config("pg_version=19.6&show_doc=true"),
         config("pg_version=20&show_doc=true"),
         config("pg_version=8.4&show_doc=true"),
         config("pg_version=16&show_doc=true&format=conf"),
