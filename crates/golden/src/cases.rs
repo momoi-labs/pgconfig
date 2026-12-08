@@ -233,6 +233,8 @@ fn pgbadger() -> RestGroup {
         config("include_pgbadger=1&format=conf"),
         config("include_pgbadger=true&pg_version=9.1&format=conf"),
         config("include_pgbadger=true&pg_version=18"),
+        config("include_pgbadger=true&pg_version=19"),
+        config("include_pgbadger=true&pg_version=19&format=conf"),
     ]);
     RestGroup {
         name: "pgbadger".into(),
@@ -588,6 +590,7 @@ fn cli_pgbadger() -> CliGroup {
         tune(&["--include-pgbadger=true", "--log-format=stderr"]),
         tune(&["--include-pgbadger=false", "--log-format", "stderr"]),
         tune(&["--log-format", "syslog"]),
+        tune(&["--version", "19", "--include-pgbadger"]),
     ]);
     CliGroup {
         name: "tune-pgbadger".into(),
