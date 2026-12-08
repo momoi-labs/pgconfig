@@ -28,7 +28,9 @@ use crate::request::Profile;
 use crate::rules::{self, Disk, Facts, Value};
 
 pub use export::{EXPORT_FORMATS, export};
-pub use parse::{ParseNumberError, format_version, parse_bytes, parse_int, parse_pg_version};
+pub use parse::{
+    ParseNumberError, doc_release, format_version, parse_bytes, parse_int, parse_pg_version,
+};
 
 /// The inputs of a v1 tuning call, after each interface parsed its arguments.
 #[derive(Clone, Debug, PartialEq)]
@@ -295,13 +297,15 @@ fn log_options(log_format: &str) -> Category {
 
 /// Attaches the documentation `show_doc=true` returns to every parameter.
 pub fn add_documentation(categories: &mut [Category], pg_version: f32) {
-    let release = format_version(pg_version);
-    let lookup_release = (release != "19" || pg_version >= 19.0).then_some(release.as_str());
+    let release = doc_release(pg_version);
     for category in categories {
         let category_name = category.name;
         for parameter in category.parameters.iter_mut().flatten() {
             let mut documentation = Documentation::default();
-            if let Some(doc) = lookup_release.and_then(|rel| docs::param(rel, parameter.name)) {
+            if let Some(doc) = release
+                .as_deref()
+                .and_then(|rel| docs::param(rel, parameter.name))
+            {
                 documentation = Documentation {
                     title: doc.title,
                     short_desc: doc.short_desc,
@@ -321,6 +325,62 @@ pub fn add_documentation(categories: &mut [Category], pg_version: f32) {
                 documentation.abstract_text = rule.abstract_text;
             }
             parameter.documentation = Some(documentation);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shared_buffers_doc(version: &str) -> Documentation {
+        let input = Input {
+            pg_version: parse_pg_version(version).unwrap(),
+            total_ram: 2 * crate::bytes::GB,
+            total_cpu: 2,
+            max_connections: 100,
+            profile: Profile::Web,
+            os: "linux".into(),
+            arch: "amd64".into(),
+            drive_type: "HDD".into(),
+        };
+        let mut cats = categories(&input, None).unwrap();
+        add_documentation(&mut cats, input.pg_version);
+        cats[0]
+            .parameters()
+            .iter()
+            .find(|p| p.name == "shared_buffers")
+            .unwrap()
+            .documentation
+            .clone()
+            .unwrap()
+    }
+
+    #[test]
+    fn documentation_follows_the_requested_major_version() {
+        for (input, expected_segment) in [
+            ("9.2", "/docs/9.2/"),
+            ("9.65", "/docs/9.6/"),
+            ("13.5", "/docs/13/"),
+            ("17.6", "/docs/17/"),
+            ("18.7", "/docs/18/"),
+            ("19.5", "/docs/19/"),
+            ("19.6", "/docs/19/"),
+        ] {
+            let doc = shared_buffers_doc(input);
+            assert!(
+                doc.url.contains(expected_segment),
+                "{input}: expected {expected_segment} in {:?}",
+                doc.url
+            );
+        }
+
+        for input in ["8.4", "9", "20", "100", "0"] {
+            let doc = shared_buffers_doc(input);
+            assert!(
+                doc.url.is_empty() && doc.title.is_empty(),
+                "{input}: expected empty manual entry, got {doc:?}"
+            );
         }
     }
 }

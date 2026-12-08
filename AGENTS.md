@@ -134,6 +134,8 @@ Rules:
 1. **Web before cargo**: the server embeds `web/dist`, which is not committed.
 2. **REST v1 is frozen**: its defaults, error texts, and HTTP 500 for invalid
    input are pinned by the goldens. Fix v1 behavior in a new API version.
+   The sole exception is `show_doc=true` documentation lookup, which follows
+   the real major version (ADR 0005).
 3. **Byte parsing**: v1 is permissive (`2GB`, `2gb`, a bare number means
    bytes). `tune` is strict and requires a unit.
 4. **PostgreSQL version defaults**: default is 19, supported 9.1–19.

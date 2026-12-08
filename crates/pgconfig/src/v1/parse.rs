@@ -6,6 +6,7 @@ use std::fmt;
 use std::num::IntErrorKind;
 
 use crate::bytes::{GB, KB, MB, TB};
+use crate::version::PgMajor;
 
 /// A number Go's `strconv` would reject, with the message it would give.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,14 +83,28 @@ pub fn parse_bytes(text: &str) -> i64 {
     (amount as i64).wrapping_mul(scale)
 }
 
-/// The key of a release in the documentation, the way v1 derived it from the
-/// float: one decimal below 10, none from 10 on. `13.5` rounds to `14`.
+/// Formats a v1 float version the way the Go API formatted it: one decimal
+/// below 10, none from 10 on (`13.5` rounds to `14`).
 pub fn format_version(pg_version: f32) -> String {
     if pg_version < 10.0 {
         format!("{pg_version:.1}")
     } else {
         format!("{pg_version:.0}")
     }
+}
+
+/// The PostgreSQL major release key in `pg-docs.yml` for a v1 float version.
+///
+/// Follows the real major version instead of rounding (`17.6` -> `"17"`,
+/// `9.65` -> `"9.6"`), and returns `None` when no supported major contains the
+/// float (ADR 0005).
+pub fn doc_release(pg_version: f32) -> Option<String> {
+    PgMajor::supported().find_map(|major| {
+        major
+            .rule_scale_range()
+            .contains(&pg_version)
+            .then(|| major.to_string())
+    })
 }
 
 #[cfg(test)]
@@ -151,5 +166,78 @@ mod tests {
         assert_eq!(format_version(18.0), "18");
         assert_eq!(format_version(13.5), "14");
         assert_eq!(format_version(12.5), "12");
+    }
+
+    #[test]
+    fn doc_release_covers_every_supported_major() {
+        for major in crate::PgMajor::supported() {
+            let expected = major.to_string();
+            let parsed = parse_pg_version(&expected).unwrap();
+            assert_eq!(doc_release(parsed).as_deref(), Some(expected.as_str()));
+        }
+    }
+
+    #[test]
+    fn doc_release_follows_the_real_major_for_fractional_versions() {
+        for (input, expected) in [
+            ("9.1", "9.1"),
+            ("9.15", "9.1"),
+            ("9.19", "9.1"),
+            ("9.199999", "9.1"),
+            ("9.2", "9.2"),
+            ("9.25", "9.2"),
+            ("9.3", "9.3"),
+            ("9.35", "9.3"),
+            ("9.399999", "9.3"),
+            ("9.4", "9.4"),
+            ("9.45", "9.4"),
+            ("9.5", "9.5"),
+            ("9.55", "9.5"),
+            ("9.6", "9.6"),
+            ("9.60", "9.6"),
+            ("9.65", "9.6"),
+            ("9.69", "9.6"),
+            ("10", "10"),
+            ("10.5", "10"),
+            ("1e1", "10"),
+            ("12.5", "12"),
+            ("13.5", "13"),
+            ("17.10", "17"),
+            ("17.6", "17"),
+            ("17.9", "17"),
+            ("18.0", "18"),
+            ("18.5", "18"),
+            ("18.6", "18"),
+            ("18.7", "18"),
+            ("19", "19"),
+            ("19.5", "19"),
+            ("19.6", "19"),
+            ("19.99", "19"),
+        ] {
+            let parsed = parse_pg_version(input).unwrap();
+            assert_eq!(
+                doc_release(parsed).as_deref(),
+                Some(expected),
+                "input {input:?} (f32={parsed:?})"
+            );
+        }
+    }
+
+    #[test]
+    fn doc_release_is_none_outside_supported_majors() {
+        for input in [
+            "0", "-1", "8.4", "9", "9.0", "9.05", "9.099999", "9.7", "9.99", "9.999999", "20",
+            "20.1", "100",
+        ] {
+            let parsed = parse_pg_version(input).unwrap();
+            assert_eq!(
+                doc_release(parsed),
+                None,
+                "input {input:?} (f32={parsed:?})"
+            );
+        }
+        assert_eq!(doc_release(f32::NAN), None);
+        assert_eq!(doc_release(f32::INFINITY), None);
+        assert_eq!(doc_release(f32::NEG_INFINITY), None);
     }
 }

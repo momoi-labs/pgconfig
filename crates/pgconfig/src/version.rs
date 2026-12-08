@@ -34,6 +34,23 @@ impl PgMajor {
             .parse()
             .expect("a major version is a decimal number")
     }
+
+    /// The half-open interval of this major version on the v1 float scale:
+    /// `[9.6, 9.7)` for PostgreSQL 9.6, `[18.0, 19.0)` for PostgreSQL 18.
+    pub(crate) fn rule_scale_range(self) -> std::ops::Range<f32> {
+        let upper = if self.first < 10 {
+            Self {
+                first: self.first,
+                second: self.second + 1,
+            }
+        } else {
+            Self {
+                first: self.first + 1,
+                second: 0,
+            }
+        };
+        self.rule_scale()..upper.rule_scale()
+    }
 }
 
 impl fmt::Display for PgMajor {
