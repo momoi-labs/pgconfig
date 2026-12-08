@@ -1,5 +1,30 @@
 # pgconfig-api
 
+## 4.2.0
+
+### Minor Changes
+
+- 185fc19: Change the default PostgreSQL version from 18 to 19 in REST v1 (`pg_version`), OpenAPI, and `pgconfigctl` (`--version`).
+  
+  **Important for PostgreSQL 18 users:** Callers that omit `pg_version` or `--version` now receive PostgreSQL 19 settings (`io_max_workers` instead of `io_workers`, and `log_autoanalyze_min_duration` when pgBadger logging is enabled), which PostgreSQL 18 rejects on startup. Pass `pg_version=18` (REST v1) or `--version 18` (`pgconfigctl`) explicitly to keep PostgreSQL 18 output.
+- aa31b5e: `pgconfig-server` now emits flat OpenTelemetry-aligned JSON logs to stdout by
+  default, with `--log-format=pretty` (or `PGCONFIG_LOG_FORMAT=pretty`) for
+  single-line compact terminal output.
+  
+  - HTTP requests propagate W3C `traceparent` version `00` and echo `traceparent`
+    and `x-request-id` (UUID v4) on responses.
+  - Each request emits one structured completion log carrying `service.name`,
+    `trace_id`, `span_id`, `http.request.method`, `http.response.status_code`,
+    `url.path` (without query strings), `duration_ms`, and
+    `http.response.body.size`.
+- e2dbff7: Add PostgreSQL 19 support across the tuning engine, parameter documentation, REST v1, CLI, and MCP.
+  
+  For PostgreSQL 19 (and higher float versions in REST v1 and `pgconfigctl`), `io_max_workers` replaces the removed `io_workers` setting, computed with the existing workload/CPU formula floored at PostgreSQL 19's default ceiling of 8 and capped at 32. When pgBadger logging is enabled on PostgreSQL 19 and later, `log_autoanalyze_min_duration = 0` is also included because `log_autovacuum_min_duration` no longer covers autoanalyze. REST v1 and CLI output for `pg_version=19` and above therefore changes so generated configurations start PostgreSQL 19 cleanly.
+
+### Patch Changes
+
+- 38fa08e: REST v1 `show_doc` now returns the documentation of the requested major version for fractional versions such as `17.6` (before: the rounded release's, or none).
+
 ## 4.1.0
 
 ### Minor Changes
